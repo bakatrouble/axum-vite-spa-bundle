@@ -36,6 +36,32 @@ fn app() -> Router {
 Merge the SPA router **last**, after the API routers, so API routes keep
 priority.
 
+## Features
+
+Exactly one of two features selects where release builds read files from.
+The router and the `SpaConfig` call are the same for both; choose at the final
+build step.
+
+Both paths implement the `Bundle` trait (`stat` and `read` by file name), and
+the serving rules are shared:
+
+- `embed` (default): `Bundle` is implemented for every `rust_embed::RustEmbed`
+  type. The files are embedded in the binary, so a frontend change rebuilds
+  the Rust binary.
+- `dir`: `Bundle` is implemented for every `Clone + Send + Sync` type. Release
+  builds read the folder named by the `SPA_DIST_DIR` environment variable
+  (default `web/dist`) per request, so a rebuilt `dist` is served without
+  recompiling Rust. The bundle value is not read in this mode.
+
+Enabling both, or neither, is a compile error:
+
+```sh
+cargo build --release                                   # embed (default)
+cargo build --release --no-default-features --features dir
+```
+
+Debug builds proxy to the Vite dev server in both modes.
+
 ## Behaviour
 
 | Request                         | Release                          | Debug                          |

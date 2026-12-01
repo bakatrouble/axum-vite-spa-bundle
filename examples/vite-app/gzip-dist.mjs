@@ -1,5 +1,6 @@
-// Writes a `.gz` sibling next to every text asset in `dist/`, so the example
-// demonstrates the precompressed variants `serve_embedded` now negotiates.
+// Writes a `.gz` sibling next to every text asset in `dist/` (when the gzip is
+// smaller), so the example demonstrates the precompressed variants the bundle
+// serves to clients that accept gzip.
 import { gzipSync } from 'node:zlib';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';

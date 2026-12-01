@@ -6,8 +6,11 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use tower::ServiceExt as _;
 
-#[derive(Clone, rust_embed::Embed)]
-#[folder = "src/"]
+// The bundle type only needs `rust_embed::Embed` in `embed` builds; the `dir`
+// build serves from disk and ignores it.
+#[derive(Clone)]
+#[cfg_attr(feature = "embed", derive(rust_embed::Embed))]
+#[cfg_attr(feature = "embed", folder = "src/")]
 struct TestDist;
 
 fn test_config() -> SpaConfig<TestDist> {

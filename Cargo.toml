@@ -1,6 +1,6 @@
 [package]
 name = "axum-vite-spa-bundle"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2024"
 description = "Serve a Vite SPA from an axum app: embedded bundle in release, reverse proxy to the Vite dev server in debug"
 exclude = ["examples/vite-app/node_modules/", "examples/vite-app/dist/", "examples/vite-app/bun.lock", "target/"]
@@ -10,13 +10,35 @@ keywords = ["axum", "vite", "spa", "embed", "reverse-proxy"]
 categories = ["web-programming::http-server", "development-tools"]
 repository = "https://github.com/bakatrouble/axum-vite-spa-bundle"
 
+[features]
+# Exactly one of these must be active (lib.rs turns zero or two into a
+# compile error). Release builds serve the bundle either embedded in the
+# binary (`embed`) or read from a folder at runtime (`dir`). Debug builds
+# proxy to the Vite dev server in both.
+default = ["embed"]
+embed = ["dep:rust-embed"]
+dir = ["dep:tokio"]
+
 [dependencies]
 axum = "0.8.9"
 axum-reverse-proxy = "2.4.0"
 httpdate = "1"
 mime_guess = "2"
-rust-embed = "8.14.0"
+rust-embed = { version = "8.14.0", optional = true }
 rustls = { version = "0.23.46", features = ["ring"] }
+tokio = { version = "1.54.1", optional = true, features = ["fs"] }
+
+[[example]]
+name = "serve"
+required-features = ["embed"]
+
+[[example]]
+name = "serve_dir"
+required-features = ["dir"]
+
+[[test]]
+name = "ws_proxy"
+required-features = ["embed"]
 
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["full"] }

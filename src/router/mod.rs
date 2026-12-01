@@ -1,5 +1,5 @@
-//! The SPA router: release serves the embedded bundle, debug proxies the Vite
-//! dev server. API prefixes are guarded in both.
+//! The SPA router: release serves the bundle (the `embed` or `dir` source),
+//! debug proxies the Vite dev server. API prefixes are guarded in both.
 
 use std::sync::Arc;
 
@@ -8,11 +8,12 @@ use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
+use crate::bundle::Bundle;
 use crate::config::SpaConfig;
 #[cfg(debug_assertions)]
 use crate::config::dev_base;
 #[cfg(not(debug_assertions))]
-use crate::embedded::serve_embedded;
+use crate::serve::{RequestParts, serve_bundle};
 
 /// True when `path` belongs to any API namespace: exactly a prefix (sans
 /// trailing `/`) or anything under it. `/apix` is not under `/api/`.
@@ -23,52 +24,58 @@ fn is_api_path(path: &str, api_prefixes: &[String]) -> bool {
     })
 }
 
-/// SPA router: embedded bundle in release, dev-server proxy in debug.
+/// SPA router: release serves [`SpaConfig::bundle`], debug proxies the dev
+/// server.
 ///
-/// `E` is the embedded `dist` type taken from [`SpaConfig::bundle`] (used in
-/// release builds only); `S` is the caller state, inferred from the router it
+/// `B` is the bundle source. It implements [`Bundle`] in both builds: every
+/// `rust_embed::RustEmbed` type with the `embed` feature, and every
+/// `Clone + Send + Sync` type with the `dir` feature, where the folder comes
+/// from `SPA_DIST_DIR`. `S` is the caller state, inferred from the router it
 /// is merged into.
+///
 /// Merge the result LAST so the caller's API routes keep priority; the
 /// [`SpaConfig::api_prefixes`] guard lives in the fallback, so unmatched API
 /// paths stay 404. Do not mount with `nest_service` at `/` (axum 0.8 rejects
 /// root nesting) — the returned router is already fallback-style.
-pub fn spa_router<E, S>(config: SpaConfig<E>) -> Router<S>
+pub fn spa_router<B, S>(config: SpaConfig<B>) -> Router<S>
 where
-    E: rust_embed::RustEmbed + Clone + Send + Sync + 'static,
+    B: Bundle,
     S: Clone + Send + Sync + 'static,
 {
     #[cfg(not(debug_assertions))]
     {
-        release_router::<E, S>(config)
+        release_router::<B, S>(config)
     }
     #[cfg(debug_assertions)]
     {
-        debug_router::<E, S>(&config)
+        debug_router::<B, S>(&config)
     }
 }
 
-/// Embedded bundle with `index.html` fallback served as 200.
+/// Release: serve the bundle with the shared rules, API prefixes answering 404.
 #[cfg(not(debug_assertions))]
-fn release_router<E, S>(config: SpaConfig<E>) -> Router<S>
+fn release_router<B, S>(config: SpaConfig<B>) -> Router<S>
 where
-    E: rust_embed::RustEmbed + Clone + Send + Sync + 'static,
+    B: Bundle,
     S: Clone + Send + Sync + 'static,
 {
     let api_prefixes: Arc<[String]> = config.api_prefixes.into();
+    let bundle = config.bundle;
     Router::new().fallback(move |req: Request| {
         let api_prefixes = Arc::clone(&api_prefixes);
+        let bundle = bundle.clone();
         async move {
             if is_api_path(req.uri().path(), &api_prefixes) {
                 return StatusCode::NOT_FOUND.into_response();
             }
-            serve_embedded::<E>(&req)
+            serve_bundle(&bundle, RequestParts::from(&req)).await
         }
     })
 }
 
 /// Reverse proxy to the locally running Vite dev server (HTTP + HMR).
 #[cfg(debug_assertions)]
-fn debug_router<E, S>(config: &SpaConfig<E>) -> Router<S>
+fn debug_router<B, S>(config: &SpaConfig<B>) -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
 {

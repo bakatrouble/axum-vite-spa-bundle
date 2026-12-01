@@ -1,0 +1,4 @@
+.git
+target
+examples/vite-app/node_modules
+examples/vite-app/dist
